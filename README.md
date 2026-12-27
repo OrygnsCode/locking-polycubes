@@ -89,6 +89,41 @@ Also, locking is not passed on to bigger polycubes. The first 6-cell polycube ab
 adding the single cell (-1,0,1) gives a 7-cell polycube that does not, with a rotated or a reflected
 copy.
 
+## Trapped and immobile
+
+`trapped_terms.txt` counts the stronger property. The trapped counts are OEIS
+[A401492](https://oeis.org/A401492). Hold P fixed and move the copy by translations only.
+The copy is trapped if no sequence of translations moves it arbitrarily far from P, and immobile if
+it cannot move at all.
+
+Let D be the set of differences a - R(c) between the cells a of P and the cells R(c) of the turned
+copy. The copy at offset v overlaps P exactly when v is in D, so the positions where it does not
+overlap P are the integer points outside D. Join two of them when they differ by one step along an
+axis. The copy is trapped when its position lies in a finite component of that graph, and immobile
+when all six neighbouring positions are in D. Moving in whole steps loses nothing: at a real offset
+w the copy overlaps P exactly when w is inside an open cube of side 2 around a point of D, so an
+open unit edge, square or cube of offset space is free exactly when all of its lattice corners are,
+and any continuous escape can be traced in single steps.
+
+```
+trapped:   0, 0, 0, 0, 0, 2, 42, 510, 5507, 53970, 501069, 4469531, 38725483, 328165195
+immobile:  0, 0, 0, 0, 0, 2, 42, 506, 5403, 52524, 485271, 4319653, 37429484, 317649166
+```
+
+Anything that can be trapped also locks. From a trapped position, slide the copy along +x until the
+next step would overlap. It is still in the same finite component, it touches P, and every axis ray
+from it hits D, since otherwise it could leave along that ray. So both counts sit below a(n). They
+first differ from it at n = 7, where 42 of the 45 polycubes that lock can be trapped; the 7-cell
+example above, which slides out diagonally, is one of the three that cannot. At n = 7 every trapped
+copy is immobile. At n = 8, 4 polycubes can be trapped but never made immobile.
+
+Among the polycubes that lock, the share that can be trapped falls from 1 at n = 6 to 0.873 at
+n = 10, then rises again, to 0.898 at n = 14.
+
+Turning the copy while it moves is not allowed. With a reflected copy allowed the counts are the last
+two columns of `trapped_terms.txt`, and they first differ from the rotated ones at n = 8 (512 and
+508).
+
 ## Files
 
 - `a_redelmeier/twin.c` enumerates fixed polycubes with Redelmeier's algorithm and keeps one per
@@ -111,12 +146,32 @@ copy.
 - `b_canonical/driver.py` runs one n in shards, a shard being the subtree of that walk rooted at one
   free class of size d. `twin_b5 shardtable D TABLE` writes the table, then
   `python driver.py EXE TABLE N WUPTO OUTDIR [workers]` runs it. It can be stopped and restarted.
+- `a_redelmeier_trapped/twin.c` is `twin.c` with the trapped and immobile tests added; everything
+  else in it is unchanged. For each rotation under which P locks, every locked placement either has
+  all six neighbours in D or is flooded through the free positions around it. A flood that leaves the
+  bounding box of D has escaped, since from outside that box the copy slides straight away. It prints
+  the same lines as `twin.c` with four more sets, so `twin count 10` should match line 10 of both
+  checksum files. The `driver.py` beside it is the same file as in `a_redelmeier`.
+- `b_canonical_trapped/` is the Rust program with the same two tests added (crate `twin_b6`).
+  `twin_b6 selftest 10` prints, for each n, the line in `data/selftest_lines.txt` and beside it a
+  line starting with T that gives all four trapped and immobile sets, each with its count and both
+  checksums. It takes about two minutes. Sharded runs go through its `driver.py`, the same file as
+  in `b_canonical`.
+- The drivers don't add the shards up. The C program writes one result line per shard, and the Rust
+  one writes one line per shard for each n. The totals for an n are the sums of the counts and of the
+  checksums (mod 2^64) over its lines.
 - `reference/lock_small.py` is a short, slow program that checks the definition directly, cell by
   cell, using the standard library only. It is meant for reading and for small n.
+- `reference/trapped_cells.py` does the same for trapped and immobile. It never builds D: it places
+  the copy at every position near P, tests overlap on the cells, and floods in from a layer of
+  positions where the two bounding boxes are apart. `python trapped_cells.py 8` takes about a minute.
 - `figure/lock6.py` draws `figure/lock6.svg` from the cells listed above, after checking what this
   page says about that pair. Standard library only; run it from the `figure` folder.
 - `terms.txt` lists n, A038119(n), a(n), the count with reflections allowed, and the count with
   translation only, for n = 1 to 14.
+- `trapped_terms.txt` lists n, A038119(n), a(n), the trapped and immobile counts, and the same two
+  with a reflected copy allowed, for n = 1 to 14. `trapped_checksums.txt` gives the count and both
+  checksums of each of those four sets.
 - `checksums.txt` lists, for each n, the count and two 64-bit checksums of three sets: all free
   polycubes, the ones that lock with a rotated copy, and the ones that lock with a rotated or
   reflected copy.
@@ -144,8 +199,8 @@ H(P, seed):
     return splitmix64(h ^ n)
 ```
 
-with seeds 0x243F6A8885A308D3 and 0x13198A2E03707344. A checksum in `checksums.txt` is the sum of
-H over every polycube in the set.
+with seeds 0x243F6A8885A308D3 and 0x13198A2E03707344. A checksum in `checksums.txt` or
+`trapped_checksums.txt` is the sum of H over every polycube in the set.
 
 ## Checks
 
@@ -161,6 +216,18 @@ H over every polycube in the set.
 - At n = 13 and 14 both programs wrote out every polycube whose second checksum is 0 mod 65536, a
   sample of about 1 in 65536 chosen by the shape itself. The samples were the same 1028 and 7954
   shapes, and each one was decided again by the third program.
+- For the trapped and immobile counts, n = 1 to 14, the two programs agree on all four counts and
+  all eight checksums. Through n = 10 a third program (not in this repository) floods the same graph
+  with none of the shortcuts the main programs take: all 48 symmetries, every free position in the
+  box of D, no early exit. It ran on every polycube up to 7 cells and on the ones that lock at n = 8
+  to 10, which is enough since anything trapped locks, and it gives the same results.
+- `reference/trapped_cells.py`, which never builds D, agrees with that flood program shape by shape
+  through 9 cells, with a rotated copy and with a reflected one, and finds no trapped copy for any
+  polycube that does not lock.
+- The samples at n = 13 and 14 carry the trapped and immobile verdicts too, with one trapped
+  placement for each shape that has one. The flood program decided all of them again over all 48
+  symmetries of the cube, with no disagreement, and every placement given was checked to lie in a
+  finite component.
 
 ## References
 
